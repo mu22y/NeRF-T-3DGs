@@ -1,0 +1,102 @@
+# NYU Depth V2：将 nyu_root 指向你本机解压后的数据集根目录
+# 常见结构含 labeled 数据时，可配合 nyu_depth_v2_labeled.mat 或自定义索引文件
+data:
+  nyu_root: "data/raw/nyu_depth_v2"
+  split: "train" # train | val
+  # H、W 须为 16 的倍数。512^2 + NeRF 在 8GB 显存上易 OOM，笔记本建议 256 或更小
+  image_size: [160, 160]
+  # 输入后归一化：imagenet 适配 ViT 预训练；none 保持 [0,1]
+  rgb_normalize: imagenet # none | unit | imagenet
+  # 指向本机 labeled .mat；也可只设置 nyu_root 并把 mat 放在该目录下
+  mat_path: "data/raw/nyu_depth_v2/nyu_depth_v2_labeled.mat"
+
+train:
+  # 低内存模式：单样本 + 单线程数据加载
+  batch_size: 1
+  num_workers: 0
+  device: "cuda"
+  # NeRF 渲染深度监督 / 多视图深度 / NeRF+global_tx 相对 depth 的学习率倍率
+  nerf_depth_weight: 0.15
+  mv_nerf_depth_weight: 0.15
+  head_lr_mult: 1.0
+  # VGG 感知损失（纹理/边缘）；0 关闭。略增耗时与显存
+  perceptual_weight: 0.08
+  nerf_perceptual_weight: 0.03
+
+# 相机模型（用于生成 NeRF rays）。当前实现假设相机在原点、朝向 +Z（无位姿优化）。
+camera:
+  # 用水平视场角生成针孔内参（与 gsplat 反投影一致）
+  fov_deg: 60.0
+
+# 各阶段开关（逐步实现时可逐项打开）
+pipeline:
+  depth_transformer: true
+  nerf_middle: true
+  global_transformer: true
+  stable_diffusion_enhance: true
+  gaussian_splat: true
+
+# global transformer 下采样因子（越大越省内存；注意：只影响 global_tx 的token数量，不影响 depth/NeRF 输出分辨率）
+global_tx_downsample: 4
+
+# NeRF 体渲染（可在此调采样数、分层开关、MLP 宽度等）
+nerf:
+  hidden_dim: 192
+  num_hidden_layers: 4
+  num_samples: 40
+  prior_half_range: 0.65
+  hierarchical_sampling: true
+  # σ 仅位置；RGB 依赖视角方向（画质更稳）
+  view_dependent_rgb: true
+  pe_dir_freqs: 6
+
+# 跨视角 / 全局 Transformer（局部卷积 stem、残差修正、多视角 embedding）
+global_tx:
+  dim: 256
+  num_heads: 8
+  num_layers: 3
+  dropout: 0.05
+  max_views: 16
+  use_local_conv: true
+  # 两段 depthwise-separable，增强局部纹理再进 Transformer
+  use_deep_local_stem: true
+  residual_scale_init: 0.25
+
+# Stable Diffusion（完整接入用 ControlNet depth 条件）
+stable_diffusion:
+  # 国内/校园网访问 huggingface.co 超时(WinError 10060)时：填镜像根 URL，会设置 HF_ENDPOINT
+  # 境外网络直连正常可改为 ""；也可在系统环境变量里全局设置 HF_ENDPOINT
+  hub_endpoint: "https://hf-mirror.com"
+  base_model_id: "runwayml/stable-diffusion-v1-5"
+  # diffusers-format repo (v11p id often 404 on Hub; use v11f1p)
+  controlnet_depth_model_id: "lllyasviel/control_v11f1p_sd15_depth"
+  prompt: "high quality, detailed, realistic"
+  negative_prompt: ""
+  num_inference_steps: 20
+  guidance_scale: 7.5
+  strength: 0.35
+  controlnet_conditioning_scale: 1.0
+  sd_resolution: 128
+  seed: 42
+  depth_invert: false
+  use_fp16: true
+  enable_attention_slicing: true
+
+paths:
+  checkpoint_dir: "checkpoints"
+  output_dir: "outputs"
+
+# 3D Gaussian Splatting（gsplat 可微光栅化，需 CUDA：pip install -r requirements-3dgs.txt）
+gsplat:
+  rasterize: true
+  # 低内存导出建议减少高斯数量
+  num_points: 4096
+  fov_deg: 60.0
+  min_depth: 0.001
+  base_scale: 0.02
+
+# 多视图 NeRF（真实 K + c2w）：manifest 非空时，train_global_transformer 使用 MultiViewSceneDataset
+# 示例见 configs/multiview_manifest.example.json
+multiview:
+  manifest: ""
+  num_views: 4

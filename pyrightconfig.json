@@ -1,0 +1,8 @@
+{
+  "include": ["src", "scripts"],
+  "exclude": [".venv", "**/__pycache__"],
+  "venvPath": ".",
+  "venv": ".venv",
+  "pythonVersion": "3.10",
+  "extraPaths": ["."]
+}

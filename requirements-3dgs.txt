@@ -1,0 +1,91 @@
+# gsplat: needs real CUDA extension. PyPI "py3-none" wheel has NO prebuilt kernels;
+# first run then tries JIT and fails without CUDA Toolkit (nvcc).
+#
+# =============================================================================
+# 路径一（推荐）：Python 3.10 + 官方带 CUDA 的 gsplat 轮子 —— 无需本机 cl/nvcc 编译
+# =============================================================================
+#
+# 前置：安装 Python 3.10.x（https://www.python.org/downloads/ 勾选 py launcher）。
+# 若无 py -3.10，可用 winget: winget install Python.Python.3.10
+#
+# 一键（工程根目录 PowerShell）:
+#   .\scripts\setup_gsplat_env_win.ps1
+# 脚本会装: requirements.txt + requirements-optional.txt（diffusers，导出需要）+ torch2.4/cu124 + gsplat 轮子。
+# requirements-optional.txt 已将 diffusers 限制为 <0.31，避免与 PyTorch 2.4.x 的 infer_schema 不兼容。
+# 若曾单独升级过 diffusers / transformers，请在 .venv310 内执行:
+#   pip install "diffusers>=0.25.0,<0.31.0" "transformers>=4.36.0,<5.0.0" --force-reinstall
+#
+# 激活并导出:
+#   .\.venv310\Scripts\Activate.ps1
+#   python scripts\export_scene_from_image.py --image 你的图.jpg
+#
+# 手动（与脚本等价，便于排查）:
+#   py -3.10 -m venv .venv310
+#   .\.venv310\Scripts\python.exe -m pip install -U pip
+#   .\.venv310\Scripts\pip.exe install torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cu124
+#   .\.venv310\Scripts\pip.exe install -r requirements.txt -r requirements-optional.txt
+#   .\.venv310\Scripts\pip.exe install ninja jaxtyping rich
+#   .\.venv310\Scripts\pip.exe install gsplat --index-url https://docs.gsplat.studio/whl/pt24cu124
+#
+# 验证（成功时不应再出现 “Setting up CUDA” 长时间 nvcc 编译）:
+#   python -c "import torch; print(torch.__version__, torch.cuda.is_available()); from gsplat import rasterization; print('gsplat ok')"
+#
+# 与旧环境并存：原 .venv（如 Python 3.13 + torch 2.11）可保留；gsplat 导出请专用 .venv310。
+# 更多轮子标签: https://docs.gsplat.studio/whl/gsplat/ （win_amd64 + cp310 + pt*cu*）
+#
+# --- pip 装 gsplat 时 WinError 10061 / 无法连接 github.com ---
+# 官方 index 会重定向到 GitHub Releases 拉取 .whl；代理/防火墙/网络不通时会失败。
+# 处理：用手机热点或 VPN；或浏览器（可开代理）下载 wheel 到本机后安装:
+#   直链（pt24cu124 + cp310 + win）:
+#   https://github.com/nerfstudio-project/gsplat/releases/download/v1.5.3/gsplat-1.5.3%2Bpt24cu124-cp310-cp310-win_amd64.whl
+#   .\.venv310\Scripts\pip.exe install "D:\path\to\gsplat-1.5.3+pt24cu124-cp310-cp310-win_amd64.whl"
+# 或重新跑脚本并指定本地文件:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_gsplat_env_win.ps1 -LocalGsplatWheel "D:\path\to\gsplat-1.5.3+pt24cu124-cp310-cp310-win_amd64.whl"
+# （若 venv 已建好，也可只执行最后一条 pip install。）
+#
+# --- 若日志里 device=cpu、且出现 No CUDA runtime is found ---
+# 说明当前 python 加载的 PyTorch 是 CPU 版或 CUDA 未就绪。请先核对:
+#   where python
+#   python -c "import sys,torch; print(sys.executable); print(torch.__version__, torch.cuda.is_available(), torch.version.cuda)"
+# 第一行必须是你的 .venv310\Scripts\python.exe（或你期望的 venv），且 is_available 应为 True。
+# 若在 cmd 里跑过 setup 但 .venv310 不存在，多半是没真正执行 PowerShell，请在工程根目录执行:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_gsplat_env_win.ps1
+#
+# =============================================================================
+# 路径二：继续用当前 venv（如 3.13 + torch 2.11）— JIT 编译 gsplat_cuda
+#         需要 VS C++ + CUDA Toolkit + 在 Native Tools 终端里跑
+# =============================================================================
+#
+# 1) 安装 “Build Tools for Visual Studio 2022” 或 Visual Studio 2022，
+#    工作负载勾选 “使用 C++ 的桌面开发”（含 MSVC v143、Windows 10/11 SDK）。
+# 2) 安装 NVIDIA CUDA Toolkit（与 PyTorch 的 CUDA 主版本一致更稳妥，例如 torch cu128 配 CUDA 12.8），
+#    确保 PATH 中有 nvcc（或本机已有 C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8\bin）。
+# 3) 不要只用普通 PowerShell：打开开始菜单里的
+#    “x64 Native Tools Command Prompt for VS 2022”（或 “Developer PowerShell for VS 2022”）。
+# 4) 在该窗口中:
+#      cd /d D:\course\graduate\3D_product
+#      .venv\Scripts\activate
+#      where cl
+#      where nvcc
+#    两者都能找到再运行: python scripts\export_scene_from_image.py --image ...
+# 5) 若编译仍失败，可设显卡架构加速排查（按显卡改，例 RTX 30 系常用 8.6）:
+#      set TORCH_CUDA_ARCH_LIST=8.6
+# 6) 工程路径尽量纯英文；含中文路径时 ninja/JIT 易失败。
+#
+# 仍失败时把完整编译日志（nvcc/cl 报错段）保存下来对照:
+# https://github.com/nerfstudio-project/gsplat/blob/main/docs/INSTALL_WIN.md
+#
+# --- PyPI 简写（仅当已对齐 torch 版本时，从官方 index 装轮子）---
+#   pip uninstall gsplat -y
+#   pip install ninja jaxtyping rich
+#   pip install gsplat --index-url https://docs.gsplat.studio/whl/pt24cu124
+#
+# --- 强制源码编译 gsplat（不推荐 Windows）---
+#   pip uninstall gsplat -y
+#   pip install --no-binary=gsplat gsplat --no-cache-dir
+#
+# Docs: https://github.com/nerfstudio-project/gsplat/blob/main/docs/INSTALL_WIN.md
+ninja>=1.0
+jaxtyping>=0.2.0
+rich>=12.0
+gsplat>=1.0.0
