@@ -482,21 +482,27 @@ def main() -> None:
             _log_stage(
                 f"[Stage] New best mean_loss={best_mean_loss:.6f} -> saved global_best.pt (global_epoch={global_epoch})"
             )
+        else:
+            _log_stage(
+                f"[Stage] Best unchanged. best_mean_loss={best_mean_loss:.6f} (global_epoch={global_epoch})"
+            )
 
-    # 训练结束保存 latest
-    _log_stage("[Stage] Training finished. saving checkpoints ...")
+        # 每个 epoch 都更新 latest，避免长训练中断时丢失最近进度
+        torch.save(
+            {
+                "depth_net": pipe.depth_net.state_dict(),
+                "nerf": pipe.nerf.state_dict(),
+                "global_tx": pipe.global_tx.state_dict(),
+                "optimizer": opt.state_dict(),
+                "best_mean_loss": best_mean_loss,
+                "global_epoch": global_epoch,
+            },
+            save_path,
+        )
+        _log_stage(f"[Stage] Saved latest checkpoint -> {save_path} (global_epoch={global_epoch})")
+
+    _log_stage("[Stage] Training finished.")
     last_global_epoch = global_epoch_base + args.epochs - 1
-    torch.save(
-        {
-            "depth_net": pipe.depth_net.state_dict(),
-            "nerf": pipe.nerf.state_dict(),
-            "global_tx": pipe.global_tx.state_dict(),
-            "optimizer": opt.state_dict(),
-            "best_mean_loss": best_mean_loss,
-            "global_epoch": last_global_epoch,
-        },
-        save_path,
-    )
 
     # summary：便于导出脚本自动选择 best/latest
     summary_path = checkpoint_dir / "global_train_summary.json"

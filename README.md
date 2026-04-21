@@ -138,6 +138,10 @@ Windows 预编译 wheel 见 [gsplat 文档](https://docs.gsplat.studio)。
 
 命令行若省略上述参数，则使用 yaml 中数值；未在 yaml 写明时，深度相关默认约为 **`0.15` / `0.15` / `1.0`**，感知项默认见当前 `default.yaml`（亦可全置 `0` 以省显存与耗时）。
 
+训练 checkpoint 策略（`scripts/train_global_transformer.py`）：
+- 每个 epoch 结束都会更新 `checkpoints/global_latest.pt`（或你传入的 `--save_path`），用于断点续训。
+- 每个 epoch 结束都会比较 `mean_loss`，仅当优于历史 best 时刷新 `checkpoints/global_best.pt`。
+
 **注意：** 若 NeRF 或 `global_tx` 结构升级后，**旧 checkpoint 可能无法 strict 加载**，需重新训练或自行放宽 `load_state_dict` 策略。
 
 ## 多视图 NeRF（真实内参 K 与位姿 c2w）
